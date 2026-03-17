@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>スイカゲーム（最終調整版）</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{
+margin:0;
+background:#222;
+text-align:center;
+color:white;
+font-family:sans-serif;
+}
+canvas{
+background:#f5e6b3;
+border:4px solid #333;
+}
+</style>
+</head>
+<body>
+
+<h2>🍉 スイカゲーム（最終調整版）</h2>
+<canvas id="game" width="420" height="620"></canvas>
+
+<script>
+
+const canvas=document.getElementById("game")
+const ctx=canvas.getContext("2d")
+
+let fruits=[]
+let nextX=200
+let score=0
+let nextType=randType()
+let dropCooldown=0
+
+// 🔥 サイズ全体アップ
+const types=[
+{r:16,c:"#ff4d4d"},
+{r:22,c:"#ff9933"},
+{r:28,c:"#ffee66"},
+{r:34,c:"#66cc66"},
+{r:40,c:"#66ccff"},
+{r:46,c:"#9966ff"},
+{r:54,c:"#ff66cc"},
+{r:68,c:"#00aa00"}
+]
+
+// 難易度
+function randType(){
+let max=3
+if(score>300) max=4
+if(score>800) max=5
+if(score>1500) max=6
+return Math.floor(Math.random()*max)
+}
+
+class Fruit{
+constructor(x,y,type){
+this.x=x
+this.y=y
+this.vx=0
+this.vy=0
+this.type=type
+this.r=types[type].r
+this.color=types[type].c
+this.safeTime=60
+}
+}
+
+// マウス操作
+canvas.addEventListener("mousemove",e=>{
+const rect=canvas.getBoundingClientRect()
+nextX=e.clientX-rect.left
+})
+
+canvas.addEventListener("click",()=>{
+if(dropCooldown>0)return
+
+let r=types[nextType].r
+let x=Math.max(r,Math.min(canvas.width-r,nextX))
+
+fruits.push(new Fruit(x,70,nextType))
+
+nextType=randType()
+dropCooldown=25
+})
+
+function update(){
+
+dropCooldown--
+
+fruits.forEach(f=>{
+
+f.safeTime--
+
+f.vy+=0.28
+f.vx*=0.9
+f.vy*=0.9
+
+f.x+=f.vx
+f.y+=f.vy
+
+if(f.x<f.r){f.x=f.r;f.vx=0}
+if(f.x>canvas.width-f.r){f.x=canvas.width-f.r;f.vx=0}
+
+if(f.y>canvas.height-f.r){
+f.y=canvas.height-f.r
+f.vy=0
+}
+
+})
+
+// 衝突
+for(let i=0;i<fruits.length;i++){
+for(let j=i+1;j<fruits.length;j++){
+
+let a=fruits[i]
+let b=fruits[j]
+
+let dx=a.x-b.x
+let dy=a.y-b.y
+let dist=Math.sqrt(dx*dx+dy*dy)
+if(dist===0) dist=0.1
+
+if(dist<a.r+b.r){
+
+let overlap=a.r+b.r-dist
+let nx=dx/dist
+let ny=dy/dist
+
+a.x+=nx*overlap/2
+a.y+=ny*overlap/2
+b.x-=nx*overlap/2
+b.y-=ny*overlap/2
+
+// スイカ消滅
+if(a.type===7 && b.type===7){
+fruits.splice(j,1)
+fruits.splice(i,1)
+score+=500
+return
+}
+
+// 合体
+if(a.type===b.type && a.type<types.length-1){
+let nt=a.type+1
+fruits.push(new Fruit((a.x+b.x)/2,(a.y+b.y)/2,nt))
+score+=(nt+1)*10
+fruits.splice(j,1)
+fruits.splice(i,1)
+return
+}
+
+}
+}
+}
+
+}
+
+// 🔥 見た目差別化（顔＋模様）
+function drawFruit(f){
+
+// 本体
+ctx.fillStyle=f.color
+ctx.beginPath()
+ctx.arc(f.x,f.y,f.r,0,Math.PI*2)
+ctx.fill()
+
+// 模様（種類ごと）
+ctx.strokeStyle="rgba(0,0,0,0.2)"
+for(let i=0;i<f.type;i++){
+ctx.beginPath()
+ctx.arc(f.x,f.y,f.r*(0.3+i*0.1),0,Math.PI*2)
+ctx.stroke()
+}
+
+// 顔
+ctx.fillStyle="black"
+
+// 目
+ctx.beginPath()
+ctx.arc(f.x-f.r/3,f.y-f.r/4,f.r/7,0,Math.PI*2)
+ctx.arc(f.x+f.r/3,f.y-f.r/4,f.r/7,0,Math.PI*2)
+ctx.fill()
+
+// 口（タイプで変化）
+ctx.beginPath()
+if(f.type<=2){
+ctx.arc(f.x,f.y,f.r/3,0,Math.PI)
+}else if(f.type<=5){
+ctx.moveTo(f.x-f.r/3,f.y+f.r/4)
+ctx.lineTo(f.x+f.r/3,f.y+f.r/4)
+}else{
+ctx.arc(f.x,f.y+f.r/6,f.r/3,Math.PI,0)
+}
+ctx.stroke()
+
+}
+
+// 描画
+function draw(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height)
+
+// ライン
+ctx.strokeStyle="red"
+ctx.beginPath()
+ctx.moveTo(0,140)
+ctx.lineTo(canvas.width,140)
+ctx.stroke()
+
+// ガイド
+let r=types[nextType].r
+ctx.fillStyle="rgba(0,0,0,0.2)"
+ctx.beginPath()
+ctx.arc(nextX,70,r,0,Math.PI*2)
+ctx.fill()
+
+// フルーツ
+fruits.forEach(f=>drawFruit(f))
+
+// 🔥 ネクスト表示
+ctx.fillStyle="black"
+ctx.fillText("NEXT",320,30)
+
+let nx=360, ny=70
+let nr=types[nextType].r*0.6
+
+ctx.fillStyle=types[nextType].c
+ctx.beginPath()
+ctx.arc(nx,ny,nr,0,Math.PI*2)
+ctx.fill()
+
+// 顔
+ctx.beginPath()
+ctx.arc(nx-nr/3,ny-nr/4,nr/7,0,Math.PI*2)
+ctx.arc(nx+nr/3,ny-nr/4,nr/7,0,Math.PI*2)
+ctx.fill()
+
+// スコア
+ctx.fillText("Score: "+score,10,30)
+
+}
+
+// ループ
+function loop(){
+
+update()
+draw()
+
+for(let f of fruits){
+if(f.safeTime<=0 && f.y<140 && Math.abs(f.vy)<0.5){
+alert("ゲームオーバー\nScore: "+score)
+location.reload()
+}
+}
+
+requestAnimationFrame(loop)
+
+}
+
+loop()
+
+</script>
+
+</body>
+</html>
